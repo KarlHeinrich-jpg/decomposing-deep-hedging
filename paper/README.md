@@ -15,7 +15,7 @@ pdflatex -interaction=nonstopmode main.tex
 pdflatex -interaction=nonstopmode main.tex
 ```
 
-The compiled manuscript is `main.pdf` (29 pages).
+The compiled manuscript is `main.pdf` (30 pages).
 
 ## Before submission
 
