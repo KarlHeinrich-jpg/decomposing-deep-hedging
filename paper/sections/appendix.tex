@@ -1,0 +1,116 @@
+\section{Calibration details}
+\label{app:calibration}
+
+The Heston characteristic function used in the calibration is
+\begin{equation}
+\varphi(u)=\exp\left(iu(\log S+(r-q)T)+C(u,T)+D(u,T)v_0\right),
+\end{equation}
+with
+\begin{align}
+d &= \sqrt{(\rho\xi iu-\kappa)^2+\xi^2(iu+u^2)},\\
+g &= \frac{\kappa-\rho\xi iu+d}{\kappa-\rho\xi iu-d},\\
+C &= \frac{\kappa\theta}{\xi^2}\left[(\kappa-\rho\xi iu+d)T-2\log\frac{1-g e^{dT}}{1-g}\right],\\
+D &= \frac{\kappa-\rho\xi iu+d}{\xi^2}\frac{1-e^{dT}}{1-g e^{dT}}.
+\end{align}
+Option prices are obtained from the Carr--Madan representation
+\begin{equation}
+C(K)=\frac{e^{-\alpha\log K-rT}}{\pi}\int_0^\infty
+\mathrm{Re}\left[\frac{e^{-iu\log K}\varphi(u-i(\alpha+1))}
+{\alpha^2+\alpha-u^2+iu(2\alpha+1)}\right]\dd u,
+\end{equation}
+with $\alpha=1.5$ and a 4096-point grid. The pricing routine is validated against the Black--Scholes limit when $\xi\to0$.
+
+The calibration uses quarterly surfaces from 2010 to 2019. For each date, we interpolate the out-of-the-money implied-volatility curve at five moneyness levels and four maturities, and we minimize the weighted squared error in volatility points. Table~\ref{tab:calibration} reports the parameter distribution.
+
+\begin{table}[htbp]
+\centering
+\caption{Heston calibration, quarterly surfaces 2010--2019. RMSE is in volatility points.}
+\label{tab:calibration}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Parameter & Mean & Std. & Median \\
+\midrule
+$v_0$ & 0.0313 & 0.0379 & 0.0204 \\
+$\kappa$ & 4.527 & 2.410 & 3.506 \\
+$\theta$ & 0.0593 & 0.0366 & 0.0484 \\
+$\xi$ & 0.950 & 0.204 & 0.925 \\
+$\rho$ & $-0.753$ & 0.076 & $-0.742$ \\
+RMSE (vol pts) & 0.345 & 0.169 & 0.314 \\
+\midrule
+Hurst $H$ & \multicolumn{3}{c}{0.0168} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Stacking details}
+\label{app:stacking}
+
+The base learners use the following feature sets. HAR uses the daily, weekly, and monthly log realized variances. HAR-X adds $\log\mathrm{VIX}$, the VIX 3-month slope, $\log\mathrm{SKEW}$, and $\log\mathrm{VVIX}$. GARCH(1,1)-t is fitted to daily S\&P 500 returns and filtered forward. LightGBM uses the full feature set with a log target. LSTM uses 22-day sequences of the same features with one hidden layer of 32 units. The meta-learner minimizes QLIKE on out-of-fold predictions from 2015--2019 with a five-day embargo.
+
+\begin{table}[htbp]
+\centering
+\caption{Stacking weights estimated on out-of-fold predictions (2015--2019).}
+\label{tab:weights_app}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Base learner & Weight \\
+\midrule
+HAR & 0.000 \\
+HAR-X & 0.704 \\
+GARCH(1,1)-t & 0.000 \\
+LightGBM & 0.000 \\
+LSTM & 0.000 \\
+VIX & 0.296 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The zero weights on GARCH, LightGBM, and LSTM are an outcome of the QLIKE optimization, not a restriction. These learners have competitive log-RMSE but worse QLIKE than the HAR-X/VIX combination; the meta-learner therefore prunes them. The equal-weight combination of all six learners is reported as a robustness check and has a QLIKE of 0.372, close to the optimized 0.360.
+
+\section{Hyperparameters}
+\label{app:hyperparameters}
+
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameters of the hedging policies.}
+\label{tab:hyper}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Component & Setting \\
+\midrule
+State dimension & 11 \\
+Action & residual in $[-0.75,0.75]$ around delta, clipped to $[0,1.5]$ \\
+MLP actor & 2 hidden layers, 64 units, SiLU \\
+Diffusion actor & 2 hidden layers, 128 units, $K=10$ denoising steps \\
+Diffusion schedule & linear $\beta$ from $10^{-4}$ to $2\times10^{-2}$ \\
+MLP training & 1,200 CVaR iterations, batch 128, Adam $10^{-3}$ \\
+Diffusion training & 600 behavior-cloning + 800 CVaR iterations \\
+SAC / TD3 & 40,000 steps, batch 256, replay 200,000, Adam $10^{-3}$ \\
+Transaction cost & 2 basis points of traded notional \\
+Simulation pool & 8,000 training paths, 2,000 test paths \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Fine-tuning on real data}
+\label{app:finetune}
+
+We also fine-tuned the simulation-trained policies on real SPY episodes from 2010 to 2019. The training pool contains 500 overlapping 30-day episodes starting every fifth trading day. The policies are initialized from the simulation checkpoints and optimized with the same CVaR objective for 600 (MLP) and 500 (diffusion) iterations. Table~\ref{tab:finetune} reports the out-of-sample results on the 2020--2023 SPY episodes. Fine-tuning did not improve performance: the MLP's CVaR95 rises to 20.23, and the diffusion policy becomes unstable, collapsing to a nearly constant hedge ratio (turnover 0.31) with a CVaR95 of 34.86. We interpret this as evidence that the 2010--2019 real sample is too small and too different from the 2020--2023 test period to serve as a fine-tuning environment, and we report the zero-shot transfer as the main real-data result.
+
+\begin{table}[htbp]
+\centering
+\caption{Fine-tuned policies on the SPY out-of-sample window, 2020--2023 (48 episodes). The zero-shot delta benchmark has a CVaR95 of 16.07.}
+\label{tab:finetune}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Policy & Mean P\&L & Std. P\&L & CVaR95 & Turnover \\
+\midrule
+MLP fine-tuned & $-9.23$ & 4.88 & 20.23 & 2.37 \\
+Diffusion fine-tuned & $-10.33$ & 10.95 & 34.86 & 0.31 \\
+\bottomrule
+\end{tabular}
+\end{table}

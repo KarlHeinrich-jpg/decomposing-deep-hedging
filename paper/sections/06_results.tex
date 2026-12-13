@@ -1,0 +1,255 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Calibration and structural features}
+
+Table~\ref{tab:calibration} reports the Heston calibration. The mean root mean squared error is 0.345 volatility points (median 0.314), which is small relative to the level of implied volatility. The calibrated correlation is persistently negative, with a mean of $-0.753$ and a standard deviation of 0.076, and the vol-of-vol is close to one. The mean-reversion speed is 4.53, corresponding to a half-life of about two months. The Hurst exponent estimated from 5-minute realized variance is $H=0.017$, far below one half and consistent with the rough-volatility literature.
+
+Figure~\ref{fig:calibration} shows a representative surface fit and the distribution of the calibrated correlation. The model reproduces the level and the slope of the surface. The residual errors are concentrated in the far wings, where the data are sparse and the quotes are noisy. This fit is sufficient for the present purpose: the calibrated parameters are used as state features and as inputs to the simulator, not as a pricing engine for trading.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_calibration.pdf}
+\caption{Left: representative Heston fit to the SPY implied-volatility surface (markers: market; lines: model). Right: distribution of the calibrated correlation across quarterly dates, 2010--2019.}
+\label{fig:calibration}
+\end{figure}
+
+\subsection{Realized-variance forecasting}
+
+Table~\ref{tab:stacking} reports the out-of-sample forecast accuracy for the five-day realized variance over 2020--2026. Overall, the stacked forecast has a QLIKE of 0.360, compared with 0.463 for the VIX, 0.489 for HAR-X, 0.493 for GARCH, 0.496 for LightGBM, 0.516 for LSTM, and 0.606 for HAR. The reduction relative to the VIX is about 22\%, and the reduction relative to HAR is about 41\%. The equal-weight combination of all base learners has a QLIKE of 0.372, close to the optimized stack.
+
+The Diebold--Mariano tests in Table~\ref{tab:dm} indicate that the improvement is statistically significant. The stacked forecast outperforms the VIX with a DM statistic of $-4.84$ ($p<0.001$) and HAR with a statistic of $-4.81$ ($p<0.001$). The HAR-X and GARCH models are not significantly different from the VIX on average, but they are significantly better than HAR. The LSTM and LightGBM models have competitive log-RMSE but worse QLIKE, which reflects their tendency to under-predict high-variance days.
+
+The meta-weights in Table~\ref{tab:weights} are informative. The QLIKE-optimal combination puts 0.704 on HAR-X and 0.296 on the VIX; the weights on GARCH, LightGBM, and LSTM are zero. This is not a restriction but an outcome: the linear HAR-X model and the VIX carry most of the information relevant for QLIKE, and the additional learners add noise. The equal-weight combination is a robust alternative that keeps all learners and loses only 0.012 in QLIKE.
+
+\begin{table}[htbp]
+\centering
+\caption{Out-of-sample realized-variance forecast accuracy, 2020--2026. QLIKE is the mean loss; lower is better.}
+\label{tab:stacking}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & QLIKE & Median QLIKE & RMSE (log) & MAE (log) \\
+\midrule
+Stack & \textbf{0.360} & 0.143 & 0.869 & 0.670 \\
+Equal-weight & 0.372 & 0.120 & 0.858 & 0.657 \\
+VIX & 0.463 & 0.265 & 1.169 & 0.941 \\
+HAR-X & 0.489 & 0.139 & 0.842 & 0.660 \\
+GARCH & 0.493 & 0.179 & 0.996 & 0.777 \\
+LightGBM & 0.496 & 0.133 & 0.841 & 0.650 \\
+LSTM & 0.516 & 0.125 & 0.839 & 0.647 \\
+HAR & 0.606 & 0.151 & 0.925 & 0.706 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Diebold--Mariano tests of equal predictive accuracy. Negative statistics indicate that the model in the row is more accurate than the benchmark.}
+\label{tab:dm}
+\small
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Model & Benchmark & DM statistic & $p$-value \\
+\midrule
+Stack & VIX & $-4.84$ & $<0.001$ \\
+Stack & HAR & $-4.81$ & $<0.001$ \\
+Equal-weight & VIX & $-3.56$ & $<0.001$ \\
+HAR-X & VIX & 0.59 & 0.554 \\
+GARCH & VIX & 0.76 & 0.450 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Meta-learner weights estimated on out-of-fold predictions, 2015--2019.}
+\label{tab:weights}
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Base learner & Weight \\
+\midrule
+HAR-X & 0.704 \\
+VIX & 0.296 \\
+HAR, GARCH, LightGBM, LSTM & 0.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:rvforecast} plots the realized volatility and the stacked forecast over the test period. The stacked forecast tracks the COVID-19 spike, the 2022 rate shock, and the 2025 volatility episode, although it smooths the very short spikes. The VIX is also shown for comparison; it reacts faster but is noisier and has a larger average QLIKE. Forecast accuracy, however, is not the same as hedging value. Section~\ref{sec:attribution} describes an experiment that replaces the stacked forecast with trailing realized variance in the real-SPX state; the hedging effect turns out to be small and insignificant (Table~\ref{tab:stack_ablation}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_rv_forecast.pdf}
+\caption{Realized volatility (five-day), stacked forecast, and VIX implied volatility, 2020--2026.}
+\label{fig:rvforecast}
+\end{figure}
+
+\subsection{Tail-risk forecasts}
+
+Table~\ref{tab:vares} reports the VaR and ES backtests. Overall, the GARCH-$t$ model has an exceedance rate of 4.26\% at the 95\% level (Kupiec $p=0.147$) and 1.32\% at the 99\% level ($p=0.196$); the independence test is not rejected at 95\% ($p=0.632$). The ratio of realized to predicted ES is 0.99 at 95\% and 0.92 at 99\%. The 90/10 stacked blend of GARCH-$t$ and quantile LightGBM also passes at both levels (4.43\%, $p=0.269$; 1.44\%, $p=0.084$) and has an ES ratio of 1.02 at 95\%.
+
+The pure machine-learning alternatives are less reliable. The quantile LightGBM has an exceedance rate of 9.50\% at 95\% and 5.30\% at 99\%, and the historical simulation has 7.20\% and 3.17\%. Both over-reject in the stress periods of 2020, 2022, and 2025. This is an important caveat: flexible quantile models can fit the center of the return distribution and still under-estimate the tail. The parametric GARCH-$t$ model and the conservative blend are more robust in this sample.
+
+\begin{table}[htbp]
+\centering
+\caption{VaR and ES backtests, 2020--2026. Exceedance rates are in percent; $p$-values are from the Kupiec and Christoffersen tests.}
+\label{tab:vares}
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Level & Model & Exceedance (\%) & Kupiec $p$ & Christoffersen $p$ & ES ratio \\
+\midrule
+95\% & GARCH-$t$ & 4.26 & 0.147 & 0.632 & 0.99 \\
+95\% & 90/10 blend & 4.43 & 0.269 & 0.747 & 1.02 \\
+95\% & Historical & 7.20 & $<0.001$ & 0.004 & 0.95 \\
+95\% & Quantile LGBM & 9.50 & $<0.001$ & 0.908 & 1.51 \\
+99\% & GARCH-$t$ & 1.32 & 0.196 & 0.036 & 0.92 \\
+99\% & 90/10 blend & 1.44 & 0.084 & 0.051 & -- \\
+99\% & Historical & 3.17 & $<0.001$ & 0.002 & 0.89 \\
+99\% & Quantile LGBM & 5.30 & $<0.001$ & 0.602 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Simulation hedging}
+
+Table~\ref{tab:sim} reports the simulation results on 2,000 held-out Heston--jump paths. Delta hedging has a CVaR95 of 5.08 and a CVaR99 of 7.47. The MLP deep-hedging policy reduces these to 3.91 and 5.47, and the diffusion policy to 3.94 and 5.29. Relative to delta, the reductions are about 22--23\% at 95\% and 27--29\% at 99\%. The diffusion policy has the lowest CVaR99 and the lowest turnover (1.99 versus 2.54 for delta and 2.03 for the MLP), while the MLP has a marginally lower CVaR95 and standard deviation. Both neural policies outperform the Gaussian actor--critic baselines, which reduce CVaR95 only to 4.56 (SAC) and 4.79 (TD3). Delta--gamma hedging is worse than delta in this environment, because the additional curvature term increases turnover without improving the tail. A path-level bootstrap (2,000 resamples) indicates that the improvements are statistically significant. The 95\% confidence intervals for the CVaR95 reduction are $[-1.52,-0.77]$ for the MLP and $[-1.42,-0.85]$ for the diffusion policy. The intervals for the CVaR99 reduction are $[-2.74,-1.21]$ and $[-2.77,-1.53]$. All have $p<0.001$.
+
+A possible explanation for the improvement over delta is that the policies learn to reduce the hedge ratio when the variance is high and the option is deep in the money, and to increase it when the gamma risk is high. Because both policies share the CVaR objective, their deviations from delta are concentrated where the tail loss is generated. The diffusion policy represents a conditional distribution of hedge ratios rather than a single Gaussian. Figure~\ref{fig:actiondist} shows the distribution under stochastic DDPM sampling for a representative state: it is unimodal, with a standard deviation of about 0.04. Under deterministic DDIM sampling, it collapses to a point. We examined a grid of variance and jump-intensity states and found bimodality coefficients below 0.2 in all cases. The improvement of the neural policies over the Gaussian baselines is therefore unlikely to reflect multimodality; it is consistent with the residual parameterization and the direct CVaR optimization, which the MLP shares.
+
+The comparison with the Gaussian actor--critic baselines is informative. SAC reduces CVaR95 to 4.56 and CVaR99 to 7.05, and TD3 to 4.79 and 7.61. Both are better than delta but worse than the MLP and diffusion policies. The residual parameterization helps the Gaussian policies, but a single Gaussian remains a poor match for the tail of the action distribution. The two neural policies, by contrast, are close: the MLP has a marginally lower CVaR95 and standard deviation, and the diffusion policy a lower CVaR99 and turnover. The gap between them is much smaller than the gap to delta or to the Gaussian policies. The simulation therefore does not establish a policy-class advantage. Table~\ref{tab:policy_class} tests the difference formally on real SPX.
+
+\begin{table}[htbp]
+\centering
+\caption{Simulation hedging results, 2,000 held-out paths. CVaR is the average loss in the worst 5\% (95\%) or 1\% (99\%) of episodes.}
+\label{tab:sim}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Policy & Mean P\&L & Std. P\&L & CVaR95 & CVaR99 & Turnover \\
+\midrule
+Delta & $-0.695$ & 1.556 & 5.077 & 7.470 & 2.537 \\
+Delta--Gamma & $-0.714$ & 1.979 & 6.352 & 8.949 & 3.224 \\
+MLP-CVaR & $\mathbf{-0.436}$ & \textbf{1.411} & \textbf{3.911} & 5.467 & 2.027 \\
+Diffusion-CVaR & $-0.505$ & 1.412 & 3.941 & \textbf{5.286} & \textbf{1.988} \\
+SAC & $-0.470$ & 1.519 & 4.555 & 7.047 & 2.767 \\
+TD3 & $-0.454$ & 1.603 & 4.794 & 7.610 & 3.649 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_sim_combined.pdf}
+\caption{Simulation hedging. (a) Terminal P\&L for delta, MLP, and diffusion policies. (b) Conditional distribution of hedge ratios under stochastic DDPM sampling for a representative state; the distribution is unimodal, and deterministic DDIM sampling collapses it to a point.}
+\label{fig:actiondist}
+\end{figure}
+
+\subsection{Real out-of-sample hedging}
+
+Table~\ref{tab:realspy} reports the SPY out-of-sample results for 2020--2023, and Table~\ref{tab:realspx} reports the SPX external validation for January 2025--November 2026. The policies are trained on the calibrated simulator and applied zero-shot; the delta and delta--gamma benchmarks use the chain Greeks. Because the option premium is excluded from the P\&L, the mean P\&L is negative and approximately equal to minus the average premium. The comparison across policies is therefore based on the dispersion and the tail of the hedging error, not on the mean. For the SPY sample, delta hedging has a CVaR95 of 16.07. The diffusion policy has a CVaR95 of 16.78, the MLP 17.47, SAC 16.28, and TD3 14.39. The point estimate therefore favors TD3, but TD3 also has the highest turnover (3.08 versus 1.88 for delta). The bootstrap confidence interval for its CVaR95 difference is $[-3.65, 0.91]$, with a two-sided $p$-value of 0.210. None of the learned policies is statistically distinguishable from delta at the 5\% level.
+
+Table~\ref{tab:realspx} reports the SPX test, which uses a separate, longer sample from ThetaData's free tier: SPX and SPXW end-of-day chains from 1 June 2023 to 1 December 2026 (879 trading days). We build 30-day ATM call episodes with daily overlapping starts and close the option at the EOD mid on the last day (mark-to-market). The policies are trained and validated on 2023--2024 and tested on January 2025--November 2026 (284 daily episodes). Delta hedging has a CVaR95 of 95.27 and a CVaR99 of 130.69. The simulation-trained MLP reduces these to 88.29 and 125.51, and the diffusion policy to 89.42 and 130.98. The month-block bootstrap gives CVaR95 differences of $-6.75$ (95\% CI $[-15.03,-3.54]$, $p=0.001$) for the MLP and $-5.63$ ($[-19.55,-1.66]$, $p=0.004$) for the diffusion policy. Fine-tuning the MLP on the 2023--2024 SPX episodes lowers the point estimates further to 84.98 and 109.27, a reduction of about 11\% and 16\% relative to delta. However, the month-block bootstrap is not significant at the 5\% level ($p=0.190$), because the tail losses are concentrated in a few stress months. Fine-tuning the diffusion policy does not improve on delta (96.26/124.84, $p=0.920$). On true SPX index options, the simulation-trained policies therefore deliver a statistically significant reduction in 95\% CVaR. The larger fine-tuned point estimate is economically meaningful but statistically fragile.
+
+Table~\ref{tab:stack_ablation} asks whether the stacked forecast is the source of the SPX gain. We rebuild the same 284 episodes with the state's variance input replaced by trailing 22-day realized variance and re-evaluate the same zero-shot policies. The two state versions differ substantially: the mean absolute difference in the variance input is about 60\%, and the correlation is 0.50. The comparison is therefore a substantive perturbation. For the MLP, CVaR95 is 88.29 with the stack and 88.54 without it, a difference of $-0.25$ (95\% CI $[-2.71,1.17]$, $p=0.590$). For the diffusion policy the difference is $-0.26$ ($[-1.28,0.05]$, $p=0.790$). At the 99\% level the point estimates reverse sign ($+0.04$, $p=0.440$ and $0.460$). The stacked forecast therefore has no detectable hedging value on real SPX, despite its clear forecasting value.
+
+Table~\ref{tab:policy_class} compares diffusion with the MLP on the same episodes. Zero-shot, the diffusion policy's CVaR95 is 1.14 points higher than the MLP's (95\% CI $[-5.98,5.75]$, $p=0.640$); the CVaR99 difference is $+5.47$ ($p=0.230$). After fine-tuning, the CVaR95 difference is $+11.27$ ($p=0.240$) and the CVaR99 difference $+15.57$ ($p=0.120$). All intervals include zero, and every point estimate favors the MLP. Diffusion is therefore competitive but not superior; the data do not support a policy-class advantage.
+
+The SPY and SPX results paint a different picture. For SPY, the learned policies are statistically indistinguishable from delta; for SPX, the zero-shot MLP and diffusion policies significantly reduce CVaR95. Several differences may explain this. The SPX chains are European index options with deep, continuous quotes, whereas the SPY chains are American ETF options with wider and sparser quotes. The SPX sample is later (2025--2026) and includes the 2025 tariff shock, and the SPX test uses mark-to-market mid quotes rather than terminal settlement. The fine-tuned MLP's larger point estimate is consistent with adaptation to the SPX surface, but the month-level bootstrap shows that the tail improvement is concentrated in a few months, so we do not overclaim it. We also tried fine-tuning the SPY policies on 2010--2019 episodes (Appendix~\ref{app:finetune}); the results did not improve out-of-sample performance, and the diffusion policy became unstable. Taken together with the attribution results, the SPX gain survives without the stacked forecast and is not specific to the diffusion class. It is attributable to the CVaR-trained residual policy itself, applied to a liquid European index chain.
+
+\begin{table}[htbp]
+\centering
+\caption{SPY out-of-sample hedging, 2020--2023 (48 monthly episodes). CVaR is the average loss in the worst 5\% (95\%) or 1\% (99\%) of episodes.}
+\label{tab:realspy}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Policy & Mean P\&L & Std. P\&L & CVaR95 & CVaR99 & Turnover \\
+\midrule
+Delta & $-8.55$ & 3.10 & 16.07 & 19.82 & 1.88 \\
+Delta--Gamma & $-8.39$ & 3.93 & 17.24 & 20.03 & 2.59 \\
+MLP-CVaR & $-9.05$ & 3.92 & 17.47 & 19.21 & 1.60 \\
+Diffusion-CVaR & $-8.97$ & 3.55 & 16.78 & 19.06 & 1.62 \\
+SAC & $-8.32$ & 3.85 & 16.28 & 17.72 & 2.53 \\
+TD3 & $-7.91$ & 3.27 & 14.39 & 16.17 & 3.08 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{SPX out-of-sample hedging, January 2025--November 2026 (284 daily overlapping episodes, ThetaData EOD chains). The option is closed at the EOD mid on the last day (mark-to-market).}
+\label{tab:realspx}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Policy & Mean P\&L & Std. P\&L & CVaR95 & CVaR99 \\
+\midrule
+Delta & 5.06 & 37.49 & 95.27 & 130.69 \\
+Delta--Gamma & 4.41 & 37.44 & 91.59 & 124.28 \\
+MLP, zero-shot & 4.23 & 31.57 & 88.29 & 125.51 \\
+Diffusion, zero-shot & 4.57 & 32.24 & 89.42 & 130.98 \\
+MLP, fine-tuned & 3.53 & 30.40 & \textbf{84.98} & \textbf{109.27} \\
+Diffusion, fine-tuned & 3.44 & 32.82 & 96.26 & 124.84 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Real-SPX state ablation: stacked five-day forecast versus trailing 22-day realized variance. The episodes, option data, and policies are identical; only the variance input and the variance-risk-premium term in the state change. $\Delta$ is stack minus cc; negative values mean the stacked forecast has the lower tail loss. The bootstrap is a paired month-block bootstrap with 4,000 resamples. Delta is identical by construction and is omitted.}
+\label{tab:stack_ablation}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lrrrcrc@{}}
+\toprule
+Policy & CVaR95 S & CVaR95 CC & $\Delta_{95}$ [CI] & $p$ & $\Delta_{99}$ [CI] & $p$ \\
+\midrule
+MLP, zero-shot & 88.29 & 88.54 & $-0.25$ $[-2.71,1.17]$ & 0.590 & $+0.04$ $[-1.36,0.08]$ & 0.440 \\
+Diffusion, zero-shot & 89.42 & 89.68 & $-0.26$ $[-1.28,0.05]$ & 0.790 & $+0.04$ $[-1.38,0.07]$ & 0.460 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Diffusion versus MLP on real SPX (284 daily episodes). $\Delta$ is diffusion minus MLP; negative values would favor diffusion. The bootstrap is a paired month-block bootstrap with 4,000 resamples.}
+\label{tab:policy_class}
+\small
+\begin{tabular}{@{}lrcrc@{}}
+\toprule
+Comparison & $\Delta$CVaR95 [95\% CI] & $p$ & $\Delta$CVaR99 [95\% CI] & $p$ \\
+\midrule
+Zero-shot & $+1.14$ $[-5.98,5.75]$ & 0.640 & $+5.47$ $[-4.69,10.66]$ & 0.230 \\
+Fine-tuned & $+11.27$ $[-4.78,21.05]$ & 0.240 & $+15.57$ $[-4.75,21.70]$ & 0.120 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Robustness of the SPY null: daily episodes and a second instrument.}
+To check whether the real-data null is due to the small monthly sample, we repeated the SPY test with 923 daily overlapping episodes (20-trading-day horizon, every trading day from 2020 to 2023). Delta hedging has a CVaR95 of 5.78; the diffusion policy has 5.60 and the MLP 5.94. The month-level block bootstrap gives $p=0.760$ for the diffusion policy and $p=0.790$ for the MLP, so the null is not a sample-size artifact. We also added a second hedging instrument, a 60-day ATM call, and compared delta with a delta--vega hedge. In this design the delta--vega CVaR95 is 38.35 versus 37.55 for delta ($p=0.068$ in the direction of worse performance), so the second instrument does not rescue the real-data gains either. Finally, we repeated the daily test with a short ATM straddle (923 episodes), a liability with a delta near zero and twice the gamma and vega of a single call. Delta hedging has a CVaR95 of 11.43; the diffusion policy has 11.77 and the MLP 11.77, with bootstrap $p$-values of 0.820 and 0.800. Overall, the SPY null is robust to the liability structure and is not an artifact of sample size.
+
+\subsection{Ablations and robustness}
+
+Table~\ref{tab:ablation} reports the feature ablations for the diffusion policy in the simulator. Removing the stacked forecast changes CVaR95 from 4.463 to 4.478 and CVaR99 from 6.194 to 6.233, a difference of the same order as training noise. The real-SPX experiment in Table~\ref{tab:stack_ablation} points in the same direction: replacing the stacked forecast changes CVaR95 by only 0.25--0.26 points. Removing the random-process features, by contrast, improves simulated tail performance (CVaR95 3.910; CVaR99 5.431), and removing both gives a similar result. Overall, the two ablations agree: neither the stacked forecast nor the structural block is the source of the hedging gain. The random-process layer remains valuable for calibration, interpretation, and the construction of the simulator, and the stacking layer for the risk dashboard. Neither is an essential policy input in this environment. The simulator ablation is based on a single training run per variant, so we read the small differences as suggestive rather than definitive.
+
+\begin{table}[htbp]
+\centering
+\caption{Feature ablations for the diffusion policy (2,000 held-out paths, one training run per variant). Each variant is retrained under the same ablation protocol (500 iterations); the full model of Table~\ref{tab:sim} uses 800 iterations.}
+\label{tab:ablation}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Variant & CVaR95 & CVaR99 & Std. P\&L & Turnover \\
+\midrule
+Full & 4.463 & 6.194 & 1.508 & 2.456 \\
+No stacked forecast & 4.478 & 6.233 & 1.548 & 2.402 \\
+No random-process features & 3.910 & 5.431 & 1.380 & 2.003 \\
+Neither & 3.913 & 5.413 & 1.413 & 1.742 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The DDIM sampler keeps inference fast: the denoising chain is deterministic at evaluation time, and the policy can be sampled with a small number of network evaluations. A systematic step-count ablation is left for future work, because the main computational bottleneck in our experiments is training rather than inference.

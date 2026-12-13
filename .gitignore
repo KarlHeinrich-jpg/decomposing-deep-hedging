@@ -1,0 +1,33 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+paper/test_mdpi*
+
+# Raw vendor option data (not redistributed)
+data/raw/kaggle_spy_options/
+data/raw/kaggle_spy_recent/
+data/raw/kaggle_intraday/
+data/raw/kaggle_spx_2026/
+data/raw/thetadata_spx/
+data/raw/optiondata_repo/
+data/raw/dolthub_spy/
+
+# Large processed option chains (rebuild from raw data)
+data/processed/spy_option_chain/
+data/processed/spx_option_chain/
+data/processed/spx_thetadata/
+
+# Archives and local caches
+*.zip
+*.tar.gz
+.cache/

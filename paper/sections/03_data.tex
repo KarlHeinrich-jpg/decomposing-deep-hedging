@@ -1,0 +1,65 @@
+\section{Data}
+\label{sec:data}
+
+\subsection{S\&P 500 and volatility indices}
+
+This study uses daily closing prices of the S\&P 500 index (SPX) from 2 January 1975 to 1 December 2026, obtained from the Cboe index history files. The volatility block contains the VIX (from 1990), VIX9D (from 2011), VIX3M (from 2009), VIX6M (from 2008), the VVIX (from 2006), and the Cboe SKEW index (from 1990). The empirical analysis focuses on 2010--2026, a period that contains the European sovereign-debt crisis, the 2015--2016 volatility episodes, the COVID-19 crash, the 2022 inflation and rate shock, and the 2024--2025 volatility spikes.
+
+\begin{table}[htbp]
+\centering
+\caption{Data coverage. Option-chain sizes refer to cleaned contracts (positive bid, valid ask, implied volatility in a plausible range).}
+\label{tab:data}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Block & Source & Coverage & Size \\
+\midrule
+S\&P 500 spot & Cboe & 1975-01 to 2026-12 & 13,088 days \\
+VIX complex & Cboe & 1990 to 2026-12 & 4k--9.3k days \\
+Treasury curves & US Treasury & 1990 to 2026-12 & 9,235 days \\
+SOFR / EFFR & NY Fed & 2018 / 2000 to 2026-12 & 2,164 / 6,637 days \\
+Dividend yield & Shiller & 1871 to 2023-09 & 1,833 months \\
+SPY option chains & Kaggle/Yahoo & 2010-01 to 2023-12 & 13.4M contracts \\
+SPX option chains & GitHub/Cboe & 2024-06 to 2025-03 & 3.84M contracts \\
+SPX EOD chains & ThetaData (free) & 2023-06 to 2026-12 & 879 days; 1.0M contracts \\
+SPX snapshot & Kaggle/Yahoo & 2026-11-24 & 6,136 contracts \\
+5-min RV & Kaggle 3-sec & 2020-01 to 2026-12 & 1,744 days \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Option chains}
+
+The main empirical workhorse is the SPY option chain from January 2010 to December 2023. The raw files contain one row per strike with separate call and put quotes, including bid, ask, last, volume, implied volatility, and Greeks. We convert them to a long format with one row per contract and apply five filters: a positive bid, an ask at least as large as the bid, an implied volatility between 0.5\% and 500\%, 1 to 400 days to expiry, and moneyness between 0.65 and 1.35. The cleaned panel contains 13.4 million contracts, between 1,300 and 7,500 contracts per trading day over the full sample (4,200 to 7,500 in 2018--2023), and valid implied volatilities for roughly 90\% of contracts. The median relative bid--ask spread is between 1.2\% and 2.1\%.
+
+We validate the chain data against independent sources. The underlying price implied by the chain matches the Nasdaq SPY close with a median absolute error of 0.015\% (95th percentile 0.06\%). The at-the-money implied volatility at 20--45 days to expiry correlates with the VIX at 0.973, 0.990, and 0.981 in 2018, 2020, and 2023, respectively. The average level of the SPY implied volatility is 2--5 volatility points below the VIX. This gap reflects the American exercise feature, the ETF dividend treatment, and vendor interpolation. We therefore use the VIX for the level of implied variance and the chain data for the shape of the surface (skew, term structure, and butterfly).
+
+The second chain data set contains SPX and SPXW options from 3 June 2024 to 13 March 2025, obtained from Cboe end-of-day snapshots. It contains 3.84 million contracts and, on average, 54 expiries per trading day. A third, longer sample comes from ThetaData's free tier: SPX and SPXW end-of-day chains from 1 June 2023 to 1 December 2026 (879 trading days). Each daily file contains the full chain within 60 days to expiry, with OHLC, volume, and NBBO bid/ask. We compute Black--Scholes implied volatilities and Greeks from the EOD mid quotes; SPX options are European. The ATM implied volatility is close to the VIX (e.g., 12.95\% vs 14.6 on 2 June 2023), and the ATM delta is about 0.51. The ThetaData sample is used for the main SPX out-of-sample test, while the Cboe snapshot is retained for a cross-check.
+
+\subsection{Rates, dividends, and realized measures}
+
+The risk-free curve is the U.S. Treasury par yield curve, with tenors from one month to thirty years, and the real curve from 2003. We interpolate the curve to the option maturity. The funding rate is SOFR from 2018 and the effective federal funds rate before that. The dividend yield is the monthly Shiller series, interpolated to daily frequency; the series ends in September 2023, so we hold the last value constant afterwards. This is a limitation for the 2024--2026 period, where the dividend yield is treated as a slowly moving constant.
+
+Realized variance is measured in two ways. From January 2020 to December 2026, we use 3-second snapshots of SPY to construct a 5-minute price grid for each regular trading session (09:30--16:00 ET) and compute the daily realized variance, bipower variation, realized semi-variances, and the jump component. This yields 1,744 trading days. For 2010--2019, where intraday data are not available, we use the Garman--Klass estimator from daily open, high, low, and close prices; the estimator is about five times more efficient than the squared close-to-close return. For the stacking experiment, the target is the average annualized variance over the next five trading days,
+\begin{equation}
+y_{5,t} = \frac{1}{5}\sum_{i=1}^{5} 252\,r_{t+i}^2,
+\end{equation}
+where $r_t$ is the daily log return of the S\&P 500. The five-day horizon matches the weekly rebalancing frequency used in the hedging experiment and is substantially less noisy than the one-day squared return.
+
+\subsection{Stylized facts}
+
+Figure~\ref{fig:data} summarizes the sample. Volatility clusters, spikes during the COVID-19 crash and the 2022 rate shock, and the VIX term structure inverts in stress. The realized-volatility series computed from 5-minute data is close to, but more volatile than, the VIX; the average variance risk premium, measured as the squared VIX minus realized variance, is positive (about 2.3\% in variance units), consistent with the variance risk premium literature.
+
+The estimated Hurst exponent of log realized variance, obtained from the scaling of the variance of increments for lags between one and thirty days, is $H \approx 0.02$. This is at the low end of the rough-volatility literature but consistent with the very rough behavior of high-frequency realized variance. The calibrated Heston correlation is around $-0.7$, and the calibrated vol-of-vol is close to one, both indicating a strong leverage effect.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_data.pdf}
+\caption{Data overview, 2010--2026. (a) S\&P 500 close (log scale). (b) VIX close. (c) Realized volatility from 5-minute RV against the VIX. (d) Average ATM implied-volatility term structure from the option chains.}
+\label{fig:data}
+\end{figure}
+
+\subsection{Training and test splits}
+
+The stacking models are trained on 2010--2019 and evaluated out of sample on 2020--2026, with annual refits for the parametric and tree-based learners. Hyperparameters and meta-weights are selected on out-of-fold predictions from 2015--2019 with a five-day embargo, so that no information from the test period enters the model. The hedging policies are trained on simulated paths calibrated to 2010--2019. The SPY fine-tuning experiment uses SPY chains from 2010--2019 (Appendix~\ref{app:finetune}); the SPX fine-tuning uses SPX episodes from June 2023 to June 2024, with 2024-H2 as the validation set. The out-of-sample windows are 2020--2023 for SPY options and January 2025--November 2026 for the ThetaData SPX sample. For the forecast evaluation, this split places the COVID-19 crash, the 2022 rate shock, and the 2024--2025 volatility episodes in the test period; the SPX hedging test covers the 2025--2026 period.

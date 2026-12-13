@@ -1,0 +1,130 @@
+[
+  {
+    "source": "cboe",
+    "name": "spx",
+    "file": "data/raw/cboe/spx_daily.csv",
+    "rows": 13088,
+    "start": "1975-01-02",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "vix",
+    "file": "data/raw/cboe/vix_daily.csv",
+    "rows": 9328,
+    "start": "1990-01-02",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "vix3m",
+    "file": "data/raw/cboe/vix3m_daily.csv",
+    "rows": 4327,
+    "start": "2009-09-18",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "vix6m",
+    "file": "data/raw/cboe/vix6m_daily.csv",
+    "rows": 4759,
+    "start": "2008-01-02",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "vix9d",
+    "file": "data/raw/cboe/vix9d_daily.csv",
+    "rows": 4001,
+    "start": "2011-01-04",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "vvix",
+    "file": "data/raw/cboe/vvix_daily.csv",
+    "rows": 5158,
+    "start": "2006-03-06",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "skew",
+    "file": "data/raw/cboe/skew_daily.csv",
+    "rows": 9281,
+    "start": "1990-01-02",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "vxn",
+    "file": "data/raw/cboe/vxn_daily.csv",
+    "rows": 4333,
+    "start": "2009-09-14",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "cboe",
+    "name": "rvx",
+    "file": "data/raw/cboe/rvx_daily.csv",
+    "rows": 4324,
+    "start": "2009-09-16",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "us_treasury",
+    "name": "ust_nominal_curve",
+    "file": "data/raw/treasury/ust_nominal_curve_daily.csv",
+    "rows": 9235,
+    "start": "1990-01-02",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "us_treasury",
+    "name": "ust_real_curve",
+    "file": "data/raw/treasury/ust_real_curve_daily.csv",
+    "rows": 5982,
+    "start": "2003-01-02",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "ny_fed",
+    "name": "sofr",
+    "file": "data/raw/treasury/sofr_daily.csv",
+    "rows": 2164,
+    "start": "2018-04-02",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "ny_fed",
+    "name": "effr",
+    "file": "data/raw/treasury/effr_daily.csv",
+    "rows": 6637,
+    "start": "2000-07-03",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "nasdaq",
+    "name": "SPY",
+    "file": "data/raw/nasdaq/spy_daily.csv",
+    "rows": 2511,
+    "start": "2016-12-05",
+    "end": "2026-12-01"
+  },
+  {
+    "source": "shiller",
+    "name": "sp500_monthly",
+    "file": "data/raw/shiller/shiller_monthly.csv",
+    "rows": 1833,
+    "start": "1871-01-15",
+    "end": "2023-09-15"
+  },
+  {
+    "source": "github/khamidieh",
+    "name": "spx_options_features",
+    "file": "data/raw/option_features/spx_options_features_public.csv",
+    "rows": 2118,
+    "start": "2017-06-01",
+    "end": "2025-10-31"
+  }
+]

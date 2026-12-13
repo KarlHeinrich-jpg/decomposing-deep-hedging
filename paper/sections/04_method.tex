@@ -1,0 +1,207 @@
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Overview}
+
+The pipeline has three layers (Figure~\ref{fig:pipeline}). The random-process layer calibrates a structural model to the option surface, extracts economically interpretable features, and provides a simulator for policy training. The stacking layer combines statistical forecasts of realized variance and tail risk. The policy layer maps the resulting state to a hedge ratio. The layers are trained sequentially: calibration and feature extraction first, stacking second, and the hedging policy last. This modularity is deliberate. It allows each layer to be validated on its own terms---calibration error for the structural model, QLIKE and backtests for the forecasts, and CVaR for the policy---before the layers are integrated. It also makes the pipeline an audit device. Because the layers are separate, each ingredient can be switched off while the rest is held fixed, which is how Section~\ref{sec:attribution} attributes the hedging gain.
+
+\begin{figure}[htbp]
+\centering
+\footnotesize
+\fbox{\parbox{0.88\textwidth}{\centering
+\textbf{Random-process layer}\\[2pt]
+Heston--jump / SABR calibration $\rightarrow$ $v_t,\kappa,\theta,\xi,\rho,\lambda,H,\mathrm{VRP}_t$ $\rightarrow$ simulator\\[6pt]
+$\Downarrow$\\[6pt]
+\textbf{Stacking layer}\\[2pt]
+HAR-X, GARCH, LightGBM, LSTM $\rightarrow$ QLIKE-optimal meta-learner\\
+$\rightarrow$ $\widehat{RV}_{t+1:t+5}$, VaR, ES\\[6pt]
+$\Downarrow$\\[6pt]
+\textbf{Policy layer}\\[2pt]
+state $s_t$ (Greeks, structural features, risk forecasts, position)\\
+$\rightarrow$ MLP or DDPM actor $\rightarrow$ hedge ratio $h_t$\\[2pt]
+trained with a CVaR objective and transaction costs}}
+\caption{Three-layer architecture. The layers are trained separately and integrated through the state vector of the hedging policy.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Random-process layer}
+\label{sec:rp}
+
+\subsubsection{Structural models}
+
+Under the real-world measure, the underlying and its instantaneous variance follow a Heston--jump model,
+\begin{align}
+\frac{\dd S_t}{S_{t^-}} &= \big(\mu - \lambda m\big)\dd t + \sqrt{v_t}\,\dd W_t^S + (J-1)\,\dd N_t, \label{eq:heston_s}\\
+\dd v_t &= \kappa(\theta-v_t)\,\dd t + \xi\sqrt{v_t}\,\dd W_t^v, \qquad \dd\langle W^S,W^v\rangle_t = \rho\,\dd t, \label{eq:heston_v}
+\end{align}
+where $N_t$ is a Poisson process with intensity $\lambda$, $\log J\sim\mathcal N(\mu_J,\sigma_J^2)$, and $m=\E[J]-1$. The parameters $(\kappa,\theta,\xi,\rho)$ control the speed of mean reversion, the long-run variance, the vol-of-vol, and the leverage effect. For pricing we work under the risk-neutral measure with drift $r-q$ and the same variance dynamics.
+
+We also consider the SABR model \cite{hagan2002},
+\begin{equation}
+\dd F_t = \sigma_t F_t^\beta\,\dd W_t^1,\qquad \dd\sigma_t = \nu\sigma_t\,\dd W_t^2,\qquad \dd\langle W^1,W^2\rangle_t=\rho\,\dd t,
+\end{equation}
+whose Hagan approximation provides a parsimonious mapping from $(\alpha,\beta,\rho,\nu)$ to the implied-volatility smile. SABR is used as a cross-check on the shape of the surface; the Heston--jump model is used for the simulator because it is arbitrage-free and easy to simulate.
+
+Rough volatility is modeled through the variance process
+\begin{equation}
+v_t = \xi_0(t)\exp\left(\eta\sqrt{2H}\int_0^t (t-s)^{H-1/2}\,\dd B_s - \tfrac12\eta^2 t^{2H}\right),
+\label{eq:rough}
+\end{equation}
+where $H\in(0,1/2)$ is the Hurst exponent and $\eta$ is the vol-of-vol. We do not simulate the rough model directly; instead, we estimate $H$ from realized variance and pass it, together with the calibrated Heston parameters, to the policy as a structural feature. This keeps the simulator tractable while preserving the information that distinguishes rough from classical stochastic volatility.
+
+\subsubsection{Calibration and features}
+
+For each quarter from 2010 to 2019, we build an implied-volatility surface from the SPY chains. The surface uses maturities of 30, 60, 90, and 180 days and moneyness levels $K/S\in\{0.90,0.95,1.00,1.05,1.10\}$. We fit $(\kappa,\theta,\xi,\rho,v_0)$ by weighted least squares,
+\begin{equation}
+\min_{\kappa,\theta,\xi,\rho,v_0}\ \sum_{i} \omega_i\big(\sigma^{\mathrm{mod}}_i(\kappa,\theta,\xi,\rho,v_0)-\sigma^{\mathrm{mkt}}_i\big)^2,
+\label{eq:calib}
+\end{equation}
+with triple weight on ATM quotes, using the Carr--Madan representation of the Heston characteristic function for pricing. The calibration error is reported in volatility points.
+
+The fitted parameters and the realized measures produce the structural feature vector
+\begin{equation}
+\phi_t = \big(v_t,\ \kappa,\ \theta,\ \xi,\ \rho,\ \lambda_t,\ H_t,\ \mathrm{VRP}_t\big),
+\end{equation}
+where $\lambda_t$ is the jump intensity estimated from the bipower variation, $H_t$ is the Hurst exponent, and $\mathrm{VRP}_t=\mathrm{VIX}_t^2/10^4-\widehat{\mathrm{RV}}_t$ is the variance risk premium. These features are passed to the policy and, where relevant, to the stacking layer. The jump intensity is estimated from the fraction of days on which realized variance exceeds bipower variation by more than a threshold, scaled by the reciprocal of the expected squared jump size.
+
+\subsubsection{Hedging-error decomposition}
+
+The structural features are motivated by a decomposition of the discrete hedging error. Consider a short position in a derivative $C_t$ hedged with $h_t$ units of the underlying. The change in the hedge portfolio over $[t,t+\Delta t]$ is
+\begin{equation}
+\Delta\Pi_t = -(C_{t+1}-C_t) + h_t(S_{t+1}-S_t) - c\,|h_t-h_{t-1}|S_t,
+\label{eq:pnl}
+\end{equation}
+where $c$ is the proportional transaction cost. Applying It\^o's lemma to $C(t,S_t,v_t)$ and using $h_t=\Delta_t$ gives, to leading order,
+\begin{equation}
+\Delta\Pi_t \approx -\tfrac12\Gamma_t(\Delta S_t)^2 - \frac{\partial C_t}{\partial v}\Delta v_t - \big(\Delta^{\mathrm{BS}}_t-\Delta^{\mathrm{true}}_t\big)\Delta S_t + \text{jump terms}.
+\label{eq:decomp}
+\end{equation}
+The variance of the hedging error therefore has four channels:
+\begin{multline}
+\Var(\Delta\Pi_t)\approx \underbrace{\tfrac12\Gamma_t^2S_t^4v_t^2\Delta t^2}_{\text{gamma/discretization}}
++\underbrace{\Big(\frac{\partial C_t}{\partial v}\Big)^2\Var(\Delta v_t)}_{\text{vega}}\\
++\underbrace{\Gamma_t^2S_t^4\lambda_t\E[(J-1)^2]\Delta t}_{\text{jump}}
++\underbrace{\big(\Delta^{\mathrm{BS}}_t-\Delta^{\mathrm{true}}_t\big)^2v_tS_t^2\Delta t}_{\text{model risk}}.
+\label{eq:vardecomp}
+\end{multline}
+Equation~\eqref{eq:vardecomp} is a heuristic, not an exact identity. It identifies the state variables that a hedging policy might need to observe: gamma and vega for the first two channels, jump intensity for the third, and the gap between model and true delta for the fourth. The feature set above is designed around these channels. The decomposition is a motivation, not a guarantee of incremental value: whether the structural block improves a policy that already observes the Greeks and a variance forecast is an empirical question, which we test in Section~\ref{sec:results}.
+
+\subsubsection{Simulator}
+
+The simulator generates paths from \eqref{eq:heston_s}--\eqref{eq:heston_v} with the calibrated parameters. Each episode is a short position in a 30-day at-the-money call. The option is marked with the Black--Scholes formula using the instantaneous volatility $\sqrt{v_t}$, while the terminal payoff is generated by the Heston--jump model. This mismatch is intentional: the hedger uses a simple mark, but the true dynamics contain stochastic volatility and jumps. It creates the vega and jump risk that the policy must learn to manage. The hedge instrument is the underlying; the action is the number of units held per unit of the short option. Transaction costs are proportional to the change in the hedge position, with a baseline rate of two basis points.
+
+The state at time $t$ is
+\begin{equation}
+s_t=\Big(\log\frac{S_t}{K},\ \tau_t,\ \sqrt{v_t},\ \Delta_t,\ \Gamma_tS_t,\ \frac{\mathcal V_t}{S_t},\ h_{t-1},\ \widehat{\mathrm{RV}}_t,\ H,\ \lambda,\ \mathrm{VRP}_t\Big),
+\label{eq:state}
+\end{equation}
+where $\tau_t$ is the time to maturity, $\Delta_t,\Gamma_t,\mathcal V_t$ are the Black--Scholes Greeks, $h_{t-1}$ is the previous hedge ratio, and $\widehat{\mathrm{RV}}_t$ is a noisy forecast of realized variance. The noise in $\widehat{\mathrm{RV}}_t$ is calibrated so that the signal-to-noise ratio is comparable to that of the stacked forecast in the data. The features $H,\lambda,\mathrm{VRP}_t$ are the random-process features. In the ablation study, we remove $\widehat{\mathrm{RV}}_t$ (no stacking) or $H,\lambda,\mathrm{VRP}_t$ (no random-process features).
+
+\subsection{Stacking layer}
+\label{sec:stacking}
+
+\subsubsection{Target and base learners}
+
+The stacking layer forecasts the average annualized variance over the next five trading days, $y_{5,t}$ in \eqref{eq:pnl}--\eqref{eq:decomp}. We use five base learners:
+\begin{enumerate}
+\item HAR: an OLS regression of $\log y_{5,t}$ on the daily, weekly, and monthly log realized variances \cite{corsi2009}.
+\item HAR-X: HAR augmented with $\log\mathrm{VIX}_t$, the VIX term-structure slope, $\log\mathrm{SKEW}_t$, and $\log\mathrm{VVIX}_t$.
+\item GARCH(1,1)-t: a GARCH model with Student-$t$ errors, fitted to daily returns and filtered forward \cite{engle1982,bollerslev1986}.
+\item LightGBM: a gradient-boosted tree model on the full feature set, with a log target.
+\item LSTM: a one-layer long short-term memory network on 22-day sequences of the feature set.
+\end{enumerate}
+The VIX implied variance is also included as a direct benchmark, because implied volatility is a strong competitor in realized-variance forecasting \cite{hansen2005}.
+
+\subsubsection{QLIKE-optimal meta-learner}
+
+Let $p_{m,t}$ be the prediction of base learner $m$ at date $t$, and let $w_m\ge 0$ with $\sum_m w_m=1$. The stacked forecast is $\hat y_t=\sum_m w_m p_{m,t}$. The weights solve
+\begin{equation}
+\min_{w\in\Delta^{M-1}}\ \frac{1}{T}\sum_{t=1}^{T}\left(\frac{y_t}{\hat y_t}-\log\frac{y_t}{\hat y_t}-1\right),
+\label{eq:qlike_meta}
+\end{equation}
+where the objective is the QLIKE loss \cite{patton2011} and $\Delta^{M-1}$ is the unit simplex. The weights are estimated on out-of-fold predictions from 2015--2019, generated by expanding-window folds with a five-day embargo. This is the main methodological difference from standard stacking, which minimizes squared error on the variance scale. QLIKE is the loss used to evaluate volatility forecasts, and it penalizes under-prediction of high-variance days more heavily.
+
+Forecast accuracy is evaluated with QLIKE, the root mean squared error of log variance, and the mean absolute error of log variance. We test the null of equal predictive accuracy against HAR and VIX using the Diebold--Mariano statistic with the Harvey--Leybourne--Newbold correction and a Newey--West lag of five \cite{diebold1995,harvey1997}.
+
+\subsubsection{Tail-risk forecasts}
+
+For value-at-risk and expected shortfall, we use a GARCH(1,1)-t model, a historical-simulation benchmark, a quantile LightGBM, and a stacked blend. The GARCH-t VaR at level $\alpha$ is
+\begin{equation}
+\mathrm{VaR}_{t+1}(\alpha)=-\big(\mu_{t+1}+\sigma_{t+1}t_\alpha(\nu)\big),
+\end{equation}
+and the ES is
+\begin{equation}
+\mathrm{ES}_{t+1}(\alpha)=-\mu_{t+1}+\sigma_{t+1}\frac{f_\nu(t_\alpha(\nu))}{\alpha}\frac{\nu+t_\alpha(\nu)^2}{\nu-1},
+\end{equation}
+where $t_\alpha(\nu)$ and $f_\nu$ are the quantile and density of the Student-$t$ distribution with $\nu$ degrees of freedom. The stacked VaR is a convex combination of the GARCH-t and quantile-LightGBM forecasts, with a weight of 0.9 on the GARCH-t component. The weight is fixed ex ante to avoid selecting on the test period; it reflects the prior that the parametric model is better calibrated in the tail, while the quantile model can add local information. We backtest the forecasts with the Kupiec proportion-of-failures test \cite{kupiec1995}, the Christoffersen independence test \cite{christoffersen1998}, and the ratio of realized to predicted ES.
+
+\subsection{Policy layer}
+\label{sec:ddrl}
+
+\subsubsection{Markov decision process}
+
+The policy layer is implemented as an MLP and as a diffusion actor. Both use the MDP, the action parameterization, and the CVaR objective described below; the MLP has two hidden layers of 64 units and serves as the policy-class comparator. The hedging problem is an MDP with state $s_t$ in \eqref{eq:state}, action $a_t\in[-0.75,0.75]$, and hedge ratio
+\begin{equation}
+h_t=\mathrm{clip}\big(\Delta_t+a_t,\,0,\,1.5\big).
+\label{eq:action}
+\end{equation}
+The action is a residual around the Black--Scholes delta. This parameterization has two advantages. First, it gives the policy a sensible initial condition: a zero residual reproduces delta hedging, so the policy starts from a strong baseline. Second, it focuses learning on the deviations from delta that are driven by vega, jumps, and model risk, which is where the economic gains are.
+
+The reward is the negative squared change in the hedge portfolio,
+\begin{equation}
+r_t=-\big(\Delta\Pi_t\big)^2,
+\label{eq:reward}
+\end{equation}
+with $\Delta\Pi_t$ in \eqref{eq:pnl}. Because the transaction cost is inside $\Delta\Pi_t$, the reward penalizes both hedging error and turnover. The episode return is the terminal hedging P\&L, $G=\sum_{t=0}^{T-1}\Delta\Pi_t$. The policy is trained to minimize the conditional value-at-risk of the loss,
+\begin{equation}
+\CVaR_\alpha(L)=\min_{\zeta\in\R}\left\{\zeta+\frac{1}{1-\alpha}\E\big[(L-\zeta)^+\big]\right\},
+\label{eq:cvar}
+\end{equation}
+where $L=-G$ and $\alpha=0.95$. CVaR is coherent and focuses the policy on the tail of the hedging-error distribution, which is the relevant object for risk management \cite{artzner1999,rockafellar2000}.
+
+\subsubsection{Diffusion actor}
+
+A denoising diffusion probabilistic model generates the action by reversing a noising process \cite{ho2020}. For $K$ steps, the forward process is
+\begin{equation}
+q(a_k\mid a_0)=\mathcal N\big(\sqrt{\bar\alpha_k}\,a_0,(1-\bar\alpha_k)I\big),
+\end{equation}
+with $\bar\alpha_k=\prod_{j=1}^{k}(1-\beta_j)$. The reverse process is parameterized by a network $\epsilon_\theta(s,a_k,k)$:
+\begin{equation}
+a_{k-1}=\frac{1}{\sqrt{\alpha_k}}\left(a_k-\frac{\beta_k}{\sqrt{1-\bar\alpha_k}}\epsilon_\theta(s,a_k,k)\right)+\sigma_k z_k,
+\label{eq:ddpm}
+\end{equation}
+with $z_k\sim\mathcal N(0,I)$. The action is obtained by sampling $a_K\sim\mathcal N(0,I)$ and iterating \eqref{eq:ddpm} down to $a_0$. For inference we use deterministic DDIM sampling \cite{song2021}, which sets $\sigma_k=0$ and skips steps, reducing the number of network evaluations. The policy output is the residual $a_0$, and the hedge ratio is \eqref{eq:action}.
+
+The diffusion actor differs from a Gaussian actor in one important respect: the distribution of $a_0$ is not restricted to a single Gaussian. It can represent multiple modes, which could matter when the optimal hedge ratio is not unique---for example, when a jump is possible and the hedger can either buy protection or keep the position liquid. Whether the hedging problem actually produces multimodal optima, and whether the diffusion actor improves on an MLP trained on the same state and objective, is an empirical question that we test in Section~\ref{sec:results}. The price of this flexibility is a more expensive sampling procedure; DDIM keeps the cost manageable.
+
+\subsubsection{Training}
+
+We train the policy by differentiating the CVaR objective through the simulator and the denoising chain,
+\begin{equation}
+\min_\theta\ \widehat{\CVaR}_\alpha\Big(-\sum_{t=0}^{T-1}\Delta\Pi_t(\theta)\Big),
+\label{eq:train}
+\end{equation}
+where $\widehat{\CVaR}_\alpha$ is the empirical CVaR of a batch of simulated episodes. The gradient flows through the 30-step hedging rollout and the $K$-step denoising chain. To stabilize training, we first behavior-clone the delta hedge: the network is trained with the DDPM loss to generate a zero residual, which corresponds to $h_t=\Delta_t$. This warm start avoids the cold-start instability of diffusion policies. We then fine-tune with \eqref{eq:train} using Adam \cite{kingma2015}. The training algorithm is summarized in Algorithm~\ref{alg:training}.
+
+\begin{algorithm}[htbp]
+\caption{Training the diffusion hedging policy}
+\label{alg:training}
+\begin{algorithmic}[1]
+\State Calibrate the Heston--jump model on 2010--2019 option surfaces.
+\State Simulate a pool of $N$ episodes from the calibrated model.
+\State Behavior-clone the delta hedge: minimize the DDPM loss with target residual $0$.
+\For{iteration $=1,\dots,I$}
+  \State Sample a batch of episodes from the pool.
+  \State Roll out the policy through the hedging environment using \eqref{eq:pnl}--\eqref{eq:action}.
+  \State Compute the empirical CVaR of the terminal P\&L.
+  \State Update $\theta$ by Adam on the CVaR loss, with gradient clipping.
+\EndFor
+\State Evaluate on held-out simulated paths and on real option chains.
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Baselines and ablations}
+
+We compare the diffusion policy with five baselines: delta hedging, delta--gamma hedging, a deep-hedging MLP trained with the same CVaR objective, SAC, and TD3. The MLP is the key comparator for the policy class: it uses the same state and action parameterization and the same objective, so the diffusion--MLP difference isolates the effect of the generative policy. SAC and TD3 use Gaussian policies with the same state and a residual action space. This tests whether the residual parameterization and direct CVaR optimization, rather than the neural architecture, explain the results. All neural policies are trained on the same simulated paths and evaluated on the same held-out paths.
+
+The ablation study removes one component at a time: (i) the stacked RV forecast from the state, (ii) the random-process features $(H,\lambda,\mathrm{VRP})$, and (iii) the diffusion policy, replacing it with a Gaussian actor. We also vary the number of DDIM steps at inference (1, 4, and 10) to quantify the trade-off between sampling cost and hedging performance.
