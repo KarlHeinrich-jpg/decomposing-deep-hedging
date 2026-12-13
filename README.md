@@ -40,7 +40,7 @@ data/processed/         daily panel, model panel, option features, 5-min RV
 
 ## Data
 
-The repository includes the small public market series and the processed panels used by the forecasting and hedging experiments:
+The repository includes the small public market series and the processed panels used by the forecasting experiments and the SPY robustness checks:
 
 - `data/raw/cboe/` — S&P 500, VIX complex, SKEW, VVIX, VXN, RVX daily histories.
 - `data/raw/treasury/` — U.S. Treasury nominal and real curves, SOFR, EFFR.
