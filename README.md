@@ -46,6 +46,8 @@ The repository includes the small public market series and the processed panels 
 - `data/raw/treasury/` — U.S. Treasury nominal and real curves, SOFR, EFFR.
 - `data/raw/nasdaq/` — SPY daily OHLCV.
 - `data/raw/shiller/` — Shiller monthly dividend yield.
+- `data/raw/option_features/` — daily aggregated SPX option-surface features.
+- `data/raw/manifest_market_data.json` — download manifest and coverage notes.
 - `data/processed/daily_panel.parquet` — unified daily panel, 1975--2026.
 - `data/processed/daily_panel_model_start2018.csv` — model sample with train/validation/test splits.
 - `data/processed/option_features_daily.parquet` — daily option-surface features.
