@@ -140,7 +140,7 @@ where $t_\alpha(\nu)$ and $f_\nu$ are the quantile and density of the Student-$t
 
 \subsubsection{Markov decision process}
 
-The policy layer is implemented as an MLP and as a diffusion actor. Both use the MDP, the action parameterization, and the CVaR objective described below; the MLP has two hidden layers of 64 units and serves as the policy-class comparator. The hedging problem is an MDP with state $s_t$ in \eqref{eq:state}, action $a_t\in[-0.75,0.75]$, and hedge ratio
+The policy layer is implemented as an MLP and as a diffusion actor. Both use the MDP, the action parameterization, and the CVaR objective described below; the MLP has two hidden layers of 64 units and serves as the policy-class comparator. From a risk-management perspective, the policy is a decision rule that trades off expected hedging cost against tail risk; the CVaR objective makes the tail explicit. The hedging problem is an MDP with state $s_t$ in \eqref{eq:state}, action $a_t\in[-0.75,0.75]$, and hedge ratio
 \begin{equation}
 h_t=\mathrm{clip}\big(\Delta_t+a_t,\,0,\,1.5\big).
 \label{eq:action}
@@ -157,7 +157,7 @@ with $\Delta\Pi_t$ in \eqref{eq:pnl}. Because the transaction cost is inside $\D
 \CVaR_\alpha(L)=\min_{\zeta\in\R}\left\{\zeta+\frac{1}{1-\alpha}\E\big[(L-\zeta)^+\big]\right\},
 \label{eq:cvar}
 \end{equation}
-where $L=-G$ and $\alpha=0.95$. CVaR is coherent and focuses the policy on the tail of the hedging-error distribution, which is the relevant object for risk management \cite{artzner1999,rockafellar2000}.
+where $L=-G$ and $\alpha=0.95$. CVaR coincides with expected shortfall for continuous loss distributions and is coherent; it focuses the policy on the tail of the hedging-error distribution, which is the relevant object for risk management \cite{artzner1999,rockafellar2000}. From a risk-management perspective, the policy therefore trades expected hedging cost against a regulatory-style tail measure, with turnover entering through the transaction-cost term.
 
 \subsubsection{Diffusion actor}
 
