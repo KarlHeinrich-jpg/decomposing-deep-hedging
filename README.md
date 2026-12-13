@@ -2,7 +2,7 @@
 
 Code, LaTeX source, and processed data for the paper:
 
-**Decomposing the Gains from Deep Hedging: Structural Features, Stacked Risk Forecasts, and Diffusion Policies in a Simulation-First Pipeline**
+**Decomposing the Gains from Deep Hedging: A Risk-Management Audit of Structural Features, Stacked Risk Forecasts, and Diffusion Policies**
 
 Zehai Luo<sup>1</sup>, Yile Wang<sup>2</sup>, Yuefan Sun<sup>1,\*</sup>
 
@@ -129,9 +129,8 @@ If you use this code or data, please cite the paper:
 
 ```bibtex
 @unpublished{luo2026decomposing,
-  title  = {Decomposing the Gains from Deep Hedging: Structural Features,
-            Stacked Risk Forecasts, and Diffusion Policies in a
-            Simulation-First Pipeline},
+  title  = {Decomposing the Gains from Deep Hedging: A Risk-Management Audit of
+            Structural Features, Stacked Risk Forecasts, and Diffusion Policies},
   author = {Luo, Zehai and Wang, Yile and Sun, Yuefan},
   year   = {2026},
   note   = {Working paper}

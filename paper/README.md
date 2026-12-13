@@ -1,10 +1,9 @@
 # Paper build
 
-**Title:** Decomposing the Gains from Deep Hedging: Structural Features, Stacked Risk Forecasts, and Diffusion Policies in a Simulation-First Pipeline
+**Title:** Decomposing the Gains from Deep Hedging: A Risk-Management Audit of Structural Features, Stacked Risk Forecasts, and Diffusion Policies
 
-**Target:** MDPI *Risks* (ISSN 2227-9091). The manuscript uses the MDPI class; the copy in
-`Definitions/` is a 2018 mirror of `mdpi.cls`. For submission, replace it with the latest
-official template from <https://www.mdpi.com/authors/latex> and recompile.
+**Target:** MDPI *Risks* (ISSN 2227-9091). The manuscript uses the latest official MDPI
+Chicago LaTeX template (updated 12 November 2026).
 
 ## Build
 
@@ -22,7 +21,7 @@ The compiled manuscript is `main.pdf` (29 pages).
 
 1. Author block filled: Zehai Luo, Yile Wang, Yuefan Sun (corresponding author, sunyf@th.btbu.edu.cn).
 2. Confirm the CRediT author contributions with the co-authors.
-3. Replace the 2018 MDPI class with the current official template.
+3. Uses the latest official MDPI Chicago template (updated 12 November 2026).
 4. The draft uses author--year, which matches the *Risks* instructions.
 5. Repository URL added to the Data Availability Statement (2026-12-13).
 
