@@ -3,6 +3,8 @@
 Downloaded: 2026-12-07. All series are clipped at **2026-12-01** as requested.
 Raw files: `data/raw/` · Processed files: `data/processed/` · Full file list: [`data_inventory.md`](data_inventory.md)
 
+> **Public repository note.** This document describes the full local data package used during development. The public GitHub repository includes only the small public series and processed panels listed in the root `README.md`. Raw vendor option chains (`raw/kaggle_spy_options`, `raw/kaggle_intraday`, `raw/thetadata_spx`, `raw/optiondata_repo`, `raw/kaggle_spx_2026`) and the large processed chains are not redistributed because of licensing and size; the download and processing scripts are included.
+
 ---
 
 ## 1. What is in the package

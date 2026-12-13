@@ -1,5 +1,7 @@
 # Data inventory
 
+> **Public repository note.** This inventory covers the full local data package. The public GitHub repository includes only the subset listed in the root `README.md`; entries for raw vendor option chains and the large processed chains are not part of the public repository.
+
 | file | size (MB) | rows | coverage |
 |---|---:|---:|---|
 | `data/processed/daily_panel.csv.gz` | 3.37 |  |  |
